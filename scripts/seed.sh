@@ -47,6 +47,6 @@ else
 fi
 
 report="$(request "${headers[@]}" "$API_BASE_URL/api/v1/orders/integrity")"
-findings="$(jq -er '.findingCount // .findingsCount // 0' <<<"$report")"
+findings="$(jq -er '.ordersWithProblems // 0' <<<"$report")"
 [[ "$findings" == 0 ]] || { echo "La verificación de integridad encontró $findings hallazgo(s)" >&2; exit 1; }
 echo "Integridad confirmada sin hallazgos."
