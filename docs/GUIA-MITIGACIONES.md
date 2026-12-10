@@ -65,7 +65,7 @@ No uses `curl -k` en las pruebas de aceptación: ocultaría errores de certifica
 - `users_db.audit_log` registra altas, cambios, bajas, restablecimientos de contraseña y roles.
 - `product_db.audit_log` registra altas, cambios y bajas de productos con antes/después.
 - Ambas tablas tienen triggers que rechazan `UPDATE`, `DELETE` y `TRUNCATE`.
-- `order_audit` conserva la cuenta MySQL y añade `app_user_id`, el UUID del usuario que hizo el cambio.
+- `order_audit` conserva la cuenta MySQL y añade `app_user_id`, el UUID del usuario que hizo el cambio, y `request_id`, el `X-Request-Id` de la petición. orders-service lo devuelve en la respuesta, lo escribe en cada log (`requestId`) y lo reenvía a users-service y product-service.
 
 Comprobación:
 
@@ -76,7 +76,7 @@ docker compose exec product-db psql -U product_app -d product_db \
   -c "UPDATE audit_log SET action='BORRADO';"   # debe fallar
 docker compose exec order-db sh -c \
   'MYSQL_PWD="$MYSQL_PASSWORD" mysql -u"$MYSQL_USER" "$MYSQL_DATABASE" \
-   -e "SELECT operation, db_account, HEX(app_user_id) FROM order_audit ORDER BY id DESC LIMIT 5;"'
+   -e "SELECT operation, db_account, HEX(app_user_id), request_id FROM order_audit ORDER BY id DESC LIMIT 5;"'
 ```
 
 ### #10 Verificación de correo y freno por cuenta

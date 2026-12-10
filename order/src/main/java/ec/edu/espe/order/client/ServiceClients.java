@@ -1,6 +1,7 @@
 package ec.edu.espe.order.client;
 
 import ec.edu.espe.order.exception.BussinessException;
+import ec.edu.espe.order.logging.CorrelationId;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.client.JdkClientHttpRequestFactory;
 import org.springframework.http.client.SimpleClientHttpRequestFactory;
@@ -22,6 +23,7 @@ final class ServiceClients {
         return RestClient.builder()
                 .baseUrl(normalizeBaseUrl(baseUrl))
                 .requestFactory(factory)
+                .requestInterceptor(CorrelationId.propagate())
                 .build();
     }
 
@@ -35,6 +37,7 @@ final class ServiceClients {
         return RestClient.builder()
                 .baseUrl(normalizeBaseUrl(baseUrl))
                 .requestFactory(factory)
+                .requestInterceptor(CorrelationId.propagate())
                 .build();
     }
 

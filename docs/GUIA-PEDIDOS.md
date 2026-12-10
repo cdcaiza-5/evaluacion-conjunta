@@ -62,7 +62,7 @@ El esquema está en [`order/db/init/01-schema.sql`](../order/db/init/01-schema.s
 
 Tablas de soporte:
 
-- `order_audit` registra cada alta y cada cambio de estado con la cuenta MySQL (`USER()`) y el UUID del usuario de la aplicación (`app_user_id`). Solo escriben en ella los triggers.
+- `order_audit` registra cada alta y cada cambio de estado con la cuenta MySQL (`USER()`) el UUID del usuario de la aplicación (`app_user_id`) y el `X-Request-Id` de la petición (`request_id`). Solo escriben en ella los triggers.
 - `order_email_confirmations` guarda el payload, la firma Ed25519 y el estado del correo de confirmación.
 - `order_integrity_key` guarda la clave HMAC. Ninguna cuenta de aplicación ni de consulta puede leerla.
 
@@ -166,11 +166,11 @@ FROM orders o JOIN order_items i ON i.order_id = o.id
 GROUP BY o.id, o.total;
 ~~~
 
-Revisa la auditoría, con la cuenta MySQL que creó o modificó cada pedido:
+Revisa la auditoría, con la cuenta MySQL que creó o modificó cada pedido. `request_id` es el mismo valor que la cabecera `X-Request-Id` de la respuesta y el campo `requestId` de los logs de orders-service:
 
 ~~~sql
 SELECT BIN_TO_UUID(order_id) AS pedido, operation, detail, db_account,
-       BIN_TO_UUID(app_user_id) AS usuario_app, changed_at
+       BIN_TO_UUID(app_user_id) AS usuario_app, request_id, changed_at
 FROM order_audit ORDER BY id DESC;
 ~~~
 
