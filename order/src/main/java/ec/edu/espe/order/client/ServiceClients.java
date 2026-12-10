@@ -59,6 +59,12 @@ final class ServiceClients {
         return unavailable(service);
     }
 
+    /** El texto tal cual si no está vacío y cabe en {@code max} caracteres; si no, null. */
+    static String requireText(String value, int max) {
+        if (value == null || value.isBlank()) return null;
+        return value.codePointCount(0, value.length()) <= max ? value : null;
+    }
+
     static BussinessException unavailable(String service) {
         return new BussinessException(HttpStatus.SERVICE_UNAVAILABLE,
                 "El servicio de " + service + " no está disponible");
