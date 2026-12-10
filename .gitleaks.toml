@@ -15,3 +15,9 @@ paths = [
   '''\.spec\.ts$''',
   '''\.e2e-spec\.ts$''',
 ]
+# Ejemplos de documentación con un JWT truncado («eyJ...»): solo la cabecera
+# pública {"alg":"HS256","typ":"JWT"}, sin firma ni datos.
+regexTarget = "line"
+regexes = [
+  '''"eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9\.\.\."''',
+]
