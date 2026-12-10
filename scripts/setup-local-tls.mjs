@@ -52,7 +52,7 @@ function ensureProductIntegrityKey() {
   ensureDirectory(privateDir);
   if (!exists(productIntegrityKey)) {
     const key = execFileSync('openssl', ['rand', '-base64', '32'], { encoding: 'utf8' });
-    writeFileSync(productIntegrityKey, key, { mode: 0o600 });
+    writeFileSync(productIntegrityKey, key, { mode: 0o644 });
   }
 
   const encodedKey = readFileSync(productIntegrityKey, 'utf8').trim();
@@ -60,7 +60,9 @@ function ensureProductIntegrityKey() {
   if (decodedKey.length !== 32 || decodedKey.toString('base64') !== encodedKey) {
     throw new Error('credentials/private/product-integrity.key must contain a base64-encoded 32-byte key');
   }
-  chmodSync(productIntegrityKey, 0o600);
+  // Igual que las claves TLS: Compose monta el secreto con el UID del host y
+  // product-service corre como el usuario no root 10001.
+  chmodSync(productIntegrityKey, 0o644);
 }
 
 function exists(path) {
