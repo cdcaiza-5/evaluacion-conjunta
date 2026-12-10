@@ -87,9 +87,13 @@ public abstract class AbstractOrderIT {
     // Servicios simulados
     // ------------------------------------------------------------------
 
-    /** Sesión válida en users-service; devuelve el token a enviar. */
+    /**
+     * Sesión válida en users-service; devuelve el token a enviar. Tiene forma
+     * de JWT (tres partes) porque orders-service rechaza otros formatos antes
+     * de consultar users-service.
+     */
     protected String sesion(UUID userId, String... roles) {
-        String token = "it-" + userId;
+        String token = "it." + userId.toString().replace("-", "") + ".firma";
         String json = """
                 {"userId":"%s","username":"user-%s","roles":[%s]}"""
                 .formatted(userId, userId.toString().substring(0, 8),
