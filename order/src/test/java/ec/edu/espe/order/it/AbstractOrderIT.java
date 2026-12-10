@@ -1,6 +1,7 @@
 package ec.edu.espe.order.it;
 
 import com.github.tomakehurst.wiremock.WireMockServer;
+import com.jayway.jsonpath.JsonPath;
 import org.junit.jupiter.api.BeforeEach;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.web.server.LocalServerPort;
@@ -40,7 +41,17 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
  * El contenedor y WireMock se comparten entre clases: cada prueba debe crear
  * sus propios datos y comparar diferencias, no asumir una base vacía.
  */
-@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
+// src/test/resources/application.yaml sustituye al de main en las pruebas: aquí
+// se repiten los ajustes de producción que estas pruebas verifican (logs JSON
+// con MDC y enmascaramiento, tope de paginación, zona horaria).
+@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT, properties = {
+        "logging.structured.format.console=logstash",
+        "logging.structured.json.customizer=ec.edu.espe.order.logging.SensitiveDataJsonCustomizer",
+        "spring.data.web.pageable.default-page-size=20",
+        "spring.data.web.pageable.max-page-size=100",
+        "spring.jpa.open-in-view=false",
+        "spring.jpa.properties.hibernate.jdbc.time_zone=UTC"
+})
 public abstract class AbstractOrderIT {
 
     protected static final String INTEGRITY_KEY =
@@ -93,7 +104,11 @@ public abstract class AbstractOrderIT {
      * de consultar users-service.
      */
     protected String sesion(UUID userId, String... roles) {
-        String token = "it." + userId.toString().replace("-", "") + ".firma";
+        return sesionConToken("it." + userId.toString().replace("-", "") + ".firma", userId, roles);
+    }
+
+    /** Igual que {@link #sesion}, con un token concreto (por ejemplo, uno que empiece por «eyJ»). */
+    protected String sesionConToken(String token, UUID userId, String... roles) {
         String json = """
                 {"userId":"%s","username":"user-%s","roles":[%s]}"""
                 .formatted(userId, userId.toString().substring(0, 8),
@@ -118,6 +133,21 @@ public abstract class AbstractOrderIT {
                 .formatted(id, sku, nombre, precio, stock))));
     }
 
+    /** Producto nuevo y activo (25.50, stock 10); devuelve su id. */
+    protected UUID productoNuevo() {
+        UUID id = UUID.randomUUID();
+        producto(id, "IT-" + id.toString().substring(0, 8), "Producto de prueba", "25.50", 10);
+        return id;
+    }
+
+    /** Crea un pedido por la API y devuelve su id; falla si no responde 201. */
+    protected String crearPedido(String token, UUID productId, int cantidad) {
+        Respuesta r = post("/api/v1/orders", token, """
+                {"items":[{"productId":"%s","quantity":%d}]}""".formatted(productId, cantidad));
+        assertEquals(201, r.status(), r.body());
+        return json(r.body(), "$.id");
+    }
+
     /** Respuesta arbitraria de product-service para un producto (errores, JSON alterado...). */
     protected void productoResponde(UUID id, int status, String body) {
         SERVICES.stubFor(get(urlEqualTo("/api/v1/products/" + id))
@@ -134,10 +164,15 @@ public abstract class AbstractOrderIT {
     }
 
     protected Respuesta llamar(String method, String path, String token, String jsonBody) {
+        return llamar(method, path, token, jsonBody, Map.of());
+    }
+
+    protected Respuesta llamar(String method, String path, String token, String jsonBody, Map<String, String> headers) {
         RestClient.RequestBodySpec request = RestClient.create("http://localhost:" + port)
                 .method(org.springframework.http.HttpMethod.valueOf(method))
                 .uri(path)
                 .accept(MediaType.APPLICATION_JSON);
+        headers.forEach(request::header);
         if (token != null) request.header(HttpHeaders.AUTHORIZATION, "Bearer " + token);
         if (jsonBody != null) request.contentType(MediaType.APPLICATION_JSON).body(jsonBody);
         return request.exchange((req, res) -> new Respuesta(res.getStatusCode().value(),
@@ -146,6 +181,30 @@ public abstract class AbstractOrderIT {
 
     protected Respuesta post(String path, String token, String jsonBody) {
         return llamar("POST", path, token, jsonBody);
+    }
+
+    protected Respuesta consultar(String path, String token) {
+        return llamar("GET", path, token, null);
+    }
+
+    protected Respuesta cambiarEstado(String orderId, String token, String estado) {
+        return llamar("PATCH", "/api/v1/orders/" + orderId + "/status", token, """
+                {"status":"%s"}""".formatted(estado));
+    }
+
+    /** Lee un valor del JSON de una respuesta (JsonPath). */
+    protected static <T> T json(String body, String path) {
+        return JsonPath.read(body, path);
+    }
+
+    /** Ejecuta un COUNT(*) como root. */
+    protected static int contar(String sql, Object... args) {
+        return root().queryForObject(sql, Integer.class, args);
+    }
+
+    /** Estado de un pedido leído directamente de order_db. */
+    protected static String estadoEnBd(String orderId) {
+        return root().queryForObject("SELECT status FROM orders WHERE id = UUID_TO_BIN(?)", String.class, orderId);
     }
 
     // ------------------------------------------------------------------

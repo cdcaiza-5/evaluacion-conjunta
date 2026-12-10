@@ -138,6 +138,8 @@ public class OrderServiceImpl implements OrderService {
                 clearAuditActor();
             }
         });
+        // El MDC añade requestId (CorrelationIdFilter).
+        log.info("Pedido creado: orderId={}, userId={}", saved.getId(), saved.getUserId());
         return toResponse(saved);
     }
 
