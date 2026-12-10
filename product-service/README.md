@@ -3,8 +3,8 @@
 ## 1. Clonar el repositorio
 
 ```bash
-git clone https://github.com/agcudco/secure-shop.git
-cd secure-shop/product-service
+git clone https://github.com/cdcaiza-5/evaluacion-conjunta.git
+cd evaluacion-conjunta/product-service
 ```
 
 ## 2. Verificar Python
@@ -284,9 +284,9 @@ sin necesidad de Postman.
 En Windows/PowerShell, el proceso completo puede resumirse así:
 
 ```powershell
-git clone https://github.com/agcudco/secure-shop.git
+git clone https://github.com/cdcaiza-5/evaluacion-conjunta.git
 
-cd secure-shop/product-service
+cd evaluacion-conjunta/product-service
 
 python -m venv .venv
 
