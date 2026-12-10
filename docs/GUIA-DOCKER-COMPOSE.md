@@ -234,32 +234,40 @@ services:
       # Fija el número de fallos consecutivos que marcan el servicio como no saludable.
       retries: 20
 
-  # Declara PostgreSQL para Catálogo.
+  # Declara PostgreSQL para Catálogo. product_bootstrap es la cuenta
+  # privilegiada, utilizada por el trabajo de migración, no por FastAPI.
   product-db:
-    # Usa la imagen oficial postgres:16-alpine.
-    image: postgres:16-alpine
+    build: ./docker/postgres-tls
     # Define las variables que recibe el contenedor al ejecutar.
     environment:
       # Configura la base inicial al crear un volumen vacío.
       POSTGRES_DB: product_db
-      # Configura el usuario inicial de PostgreSQL.
-      POSTGRES_USER: product_app
-      # Exige la contraseña inicial de PostgreSQL desde .env.
-      POSTGRES_PASSWORD: ${PRODUCT_DB_PASSWORD:?Configura PRODUCT_DB_PASSWORD en .env}
+      POSTGRES_USER: product_bootstrap
+      POSTGRES_PASSWORD: ${PRODUCT_DB_BOOTSTRAP_PASSWORD:?Configura PRODUCT_DB_BOOTSTRAP_PASSWORD en .env}
     # Abre los montajes persistentes de esta base.
     volumes:
       # Monta el volumen declarado en la ruta de datos de esta imagen.
       - product-data:/var/lib/postgresql/data
     # Abre la configuración del chequeo de salud.
     healthcheck:
-      # Usa pg_isready por TCP para comprobar que PostgreSQL de Catálogo acepta conexiones.
-      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U \"$$POSTGRES_USER\" -d \"$$POSTGRES_DB\""]
+      # Comprueba que el servidor acepta conexiones; el bootstrap valida TLS y roles.
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -p 5432 -d product_db"]
       # Indica cuánto esperar entre chequeos.
       interval: 5s
       # Limita cuánto puede durar un chequeo.
       timeout: 3s
       # Fija el número de fallos consecutivos que marcan el servicio como no saludable.
       retries: 20
+
+  # Ejecuta DDL y backfill con privilegios de bootstrap antes de iniciar FastAPI.
+  # product_app queda como runtime sin permisos de creación de objetos.
+  product-db-bootstrap:
+    build: ./product-service
+    entrypoint: ["python"]
+    command: ["-m", "app.db.bootstrap"]
+    depends_on:
+      product-db:
+        condition: service_healthy
 
   # Declara MySQL para Pedidos.
   order-db:
@@ -298,8 +306,8 @@ services:
     build: ./ms-users-nestjs
     # Define las variables que recibe el contenedor al ejecutar.
     environment:
-      # Selecciona el entorno de NestJS. El valor local por defecto es development.
-      NODE_ENV: ${USERS_NODE_ENV:-development}
+      # Selecciona el entorno de NestJS. Por defecto se ejecuta con production.
+      NODE_ENV: ${USERS_NODE_ENV:-production}
       # Fija el puerto de NestJS dentro del contenedor.
       PORT: 3001
       # Indica qué orígenes del navegador pueden llamar a Usuarios.
@@ -371,6 +379,8 @@ services:
       DB_USER: product_app
       # Entrega a la API la misma contraseña requerida por su base.
       DB_PASSWORD: ${PRODUCT_DB_PASSWORD:?Configura PRODUCT_DB_PASSWORD en .env}
+      # El HMAC se monta como secreto desde credentials/private/product-integrity.key.
+      PRODUCT_INTEGRITY_KEY_VERSION: ${PRODUCT_INTEGRITY_KEY_VERSION:-v1}
       # Hace que Catálogo consulte Usuarios por su nombre DNS y puerto internos.
       USER_SERVICE_URL: http://users:3001
       # Controla la carga inicial de datos del Catálogo.
@@ -385,6 +395,8 @@ services:
       product-db:
         # Espera a que la dependencia inmediatamente superior pase su chequeo.
         condition: service_healthy
+      product-db-bootstrap:
+        condition: service_completed_successfully
       # Identifica users como dependencia de este servicio.
       users:
         # Espera a que la dependencia inmediatamente superior pase su chequeo.
@@ -502,11 +514,16 @@ Abre `.env` y configura estos valores con credenciales nuevas. Mantén los secre
 |---|---|
 | `USERS_DB_PASSWORD` | PostgreSQL de Usuarios y su conexión desde NestJS. |
 | `PRODUCT_DB_PASSWORD` | PostgreSQL de Catálogo y su conexión desde FastAPI. |
+| `PRODUCT_DB_BOOTSTRAP_PASSWORD` | Cuenta privilegiada de PostgreSQL, no disponible para FastAPI. |
+| `PRODUCT_INTEGRITY_KEY_VERSION` | Versión de la clave HMAC montada como secreto local. |
 | `ORDER_DB_PASSWORD` | Cuenta de aplicación MySQL y conexión de Spring Boot. |
 | `ORDER_DB_ROOT_PASSWORD` | Cuenta administradora de MySQL. |
 | `JWT_SECRET` | Firma de las sesiones. SecureShop requiere al menos 32 caracteres. |
+| `USERS_TRUST_PROXY` | CIDR de proxies confiables para User Service. Compose usa `172.16.0.0/12`; ajústalo si la red Docker tiene otra subred. |
 
 Las imágenes de base de datos aplican los datos iniciales cuando el volumen está vacío. Cambiar una contraseña en `.env` con una base existente también requiere actualizar la contraseña en el motor. Los puertos externos se pueden cambiar en `.env`. Si cambias `NEXT_PUBLIC_USERS_API_URL`, reconstruye el frontend porque Next.js incorpora ese valor en el código del navegador durante la compilación. [Variables de entorno en Next.js](https://nextjs.org/docs/app/guides/environment-variables)
+
+User Service usa `production` por defecto en Docker Compose. Para obtener mensajes detallados durante el desarrollo, configura `USERS_NODE_ENV=development` en `.env`.
 
 ## 6. Valida y levanta los servicios
 
