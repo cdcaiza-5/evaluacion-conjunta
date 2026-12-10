@@ -1,6 +1,5 @@
 import { Test, TestingModule } from '@nestjs/testing';
 import { AppController } from './app.controller.js';
-import { AppService } from './app.service.js';
 
 describe('AppController', () => {
   let appController: AppController;
@@ -8,15 +7,20 @@ describe('AppController', () => {
   beforeEach(async () => {
     const app: TestingModule = await Test.createTestingModule({
       controllers: [AppController],
-      providers: [AppService],
     }).compile();
 
     appController = app.get<AppController>(AppController);
   });
 
-  describe('root', () => {
-    it('should return "Hello World!"', () => {
-      expect(appController.getHello()).toBe('Hello World!');
+  describe('health', () => {
+    it('returns the service health without exposing internal details', () => {
+      const response = appController.health();
+
+      expect(response).toMatchObject({
+        status: 'ok',
+        service: 'user-service',
+      });
+      expect(Number.isNaN(Date.parse(response.timestamp))).toBe(false);
     });
   });
 });
