@@ -3,7 +3,9 @@ package ec.edu.espe.order.config;
 import ec.edu.espe.order.client.UsersClient;
 import ec.edu.espe.order.security.ActorArgumentResolver;
 import ec.edu.espe.order.security.AuthenticationInterceptor;
+import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.data.web.config.PageableHandlerMethodArgumentResolverCustomizer;
 import org.springframework.data.web.config.EnableSpringDataWebSupport;
 import org.springframework.web.method.support.HandlerMethodArgumentResolver;
 import org.springframework.web.servlet.config.annotation.InterceptorRegistry;
@@ -21,6 +23,15 @@ public class WebConfig implements WebMvcConfigurer {
 
     public WebConfig(UsersClient usersClient) {
         this.usersClient = usersClient;
+    }
+
+    /**
+     * DOS-02: con @EnableSpringDataWebSupport Boot no aplica spring.data.web.pageable.*,
+     * así que el tope de página se fija aquí.
+     */
+    @Bean
+    PageableHandlerMethodArgumentResolverCustomizer pageableLimits() {
+        return resolver -> resolver.setMaxPageSize(100);
     }
 
     @Override

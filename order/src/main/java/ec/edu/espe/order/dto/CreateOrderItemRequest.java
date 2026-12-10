@@ -1,5 +1,6 @@
 package ec.edu.espe.order.dto;
 
+import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotNull;
@@ -12,6 +13,8 @@ import java.util.UUID;
 @Setter
 @Getter
 @NoArgsConstructor
+// TAM-01: precio, total u otros campos que envíe el cliente se ignoran.
+@JsonIgnoreProperties(ignoreUnknown = true)
 public class CreateOrderItemRequest {
 
     @NotNull
