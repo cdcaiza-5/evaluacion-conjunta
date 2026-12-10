@@ -1,6 +1,7 @@
 package ec.edu.espe.order.repository;
 
 import ec.edu.espe.order.entity.Order;
+import ec.edu.espe.order.entity.OrderStatus;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.EntityGraph;
@@ -17,4 +18,6 @@ public interface OrderRepository extends JpaRepository<Order, UUID> {
     Page<Order> findByDeletedAtIsNull(Pageable pageable);
 
     Page<Order> findByUserIdAndDeletedAtIsNull(UUID userId, Pageable pageable);
+
+    long countByUserIdAndStatusAndDeletedAtIsNull(UUID userId, OrderStatus status);
 }
