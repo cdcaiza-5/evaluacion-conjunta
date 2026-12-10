@@ -42,6 +42,8 @@ public class OrderServiceImpl implements OrderService {
 
     private static final BigDecimal MAX_AMOUNT = new BigDecimal("9999999999.99");
     private static final int INTEGRITY_SCAN_LIMIT = 200;
+    /** DOS-04: pedidos PENDING que un usuario puede tener a la vez. */
+    static final int MAX_PENDING_PER_USER = 5;
     private static final Sort NEWEST_FIRST = Sort.by(Sort.Direction.DESC, "createdAt");
 
     private final OrderRepository repository;
@@ -77,6 +79,8 @@ public class OrderServiceImpl implements OrderService {
 
         // Consulta multibase 1: el usuario debe existir y estar activo en users_db.
         UUID userId = resolveCustomer(actor, request.getUserId());
+        // Se comprueba antes de consultar productos y otra vez al guardar.
+        requirePendingQuota(userId);
 
         Order order = new Order();
         order.setId(UUID.randomUUID());
@@ -116,6 +120,7 @@ public class OrderServiceImpl implements OrderService {
         Order saved = writeTransaction.execute(status -> {
             setAuditActor(actor);
             try {
+                requirePendingQuota(userId);
                 Order persisted = repository.saveAndFlush(order);
                 if (confirmations != null) confirmations.createPending(persisted);
                 return persisted;
@@ -266,6 +271,14 @@ public class OrderServiceImpl implements OrderService {
     // ------------------------------------------------------------------
     // Funciones auxiliares
     // ------------------------------------------------------------------
+
+    private void requirePendingQuota(UUID userId) {
+        if (repository.countByUserIdAndStatusAndDeletedAtIsNull(userId, OrderStatus.PENDING) >= MAX_PENDING_PER_USER) {
+            throw new BussinessException(HttpStatus.TOO_MANY_REQUESTS,
+                    "El usuario ya tiene " + MAX_PENDING_PER_USER
+                            + " pedidos pendientes; cancele o espere a que se procese alguno");
+        }
+    }
 
     private void setAuditActor(Actor actor) {
         if (entityManager == null) return;

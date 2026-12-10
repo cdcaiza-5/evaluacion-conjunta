@@ -165,4 +165,23 @@ class OrderServiceImplAuthorizationTest {
         request.setStatus(status);
         return request;
     }
+
+    @Test
+    void rejectsOrderBeyondPendingQuotaWithoutSavingIt() {
+        Actor actor = new Actor(ownerId, "cliente", List.of(Actor.CLIENTE), "token");
+        CreateOrderItemRequest item = new CreateOrderItemRequest();
+        item.setProductId(UUID.randomUUID());
+        item.setQuantity(1);
+        CreateOrderRequest createRequest = new CreateOrderRequest();
+        createRequest.setItems(List.of(item));
+        when(repository.countByUserIdAndStatusAndDeletedAtIsNull(ownerId, OrderStatus.PENDING))
+                .thenReturn((long) OrderServiceImpl.MAX_PENDING_PER_USER);
+
+        BussinessException error = assertThrows(BussinessException.class,
+                () -> service.create(actor, createRequest));
+
+        assertEquals(HttpStatus.TOO_MANY_REQUESTS, error.getStatus());
+        verifyNoInteractions(productsClient);
+        verify(repository, never()).saveAndFlush(any(Order.class));
+    }
 }
