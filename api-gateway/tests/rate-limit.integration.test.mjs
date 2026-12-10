@@ -236,7 +236,9 @@ test('User Service recibe el límite general y mantiene el límite de login prop
     body: { identifier: `rate-limit-probe-${index}@example.invalid`, password: 'invalid' },
   }));
   const login = requests(7, loginCases);
-  assert.deepEqual(login.slice(0, 5).map((result) => result.status), [401, 401, 401, 401, 401]);
-  assert.equal(login[5].status, 429);
-  assert.equal(login[5].gatewayRateLimit, false, 'El sexto login debe conservar el 429 del limitador existente de User Service');
+  // Los seis logins viajan en paralelo: cualquiera puede llegar el sexto, así
+  // que se cuentan los resultados en lugar de mirar su posición.
+  assert.deepEqual(login.map((result) => result.status).sort(), [401, 401, 401, 401, 401, 429]);
+  const limitedLogin = login.find((result) => result.status === 429);
+  assert.equal(limitedLogin.gatewayRateLimit, false, 'El sexto login debe conservar el 429 del limitador existente de User Service');
 });
