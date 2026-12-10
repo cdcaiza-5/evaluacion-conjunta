@@ -62,8 +62,13 @@ class OrderAuthorizationIT extends AbstractOrderIT {
 
     @Test
     void operatorCannotConfirmTheirOwnOrder() {
-        String operatorClient = sesion(UUID.randomUUID(), Actor.CLIENTE, Actor.OPERADOR);
-        String id = crearPedido(operatorClient, productoNuevo(), 1);
+        UUID self = UUID.randomUUID();
+        String operatorClient = sesion(self, Actor.CLIENTE, Actor.OPERADOR);
+        // El personal debe indicar el usuario del pedido; aquí es él mismo.
+        Respuesta created = post("/api/v1/orders", operatorClient, """
+                {"userId":"%s","items":[{"productId":"%s","quantity":1}]}""".formatted(self, productoNuevo()));
+        assertEquals(201, created.status(), created.body());
+        String id = json(created.body(), "$.id");
 
         assertSinCambios(() -> assertEquals(403, cambiarEstado(id, operatorClient, "CONFIRMED").status()));
         assertEquals("PENDING", estadoEnBd(id));

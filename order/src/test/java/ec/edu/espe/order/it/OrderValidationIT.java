@@ -44,8 +44,9 @@ class OrderValidationIT extends AbstractOrderIT {
         Respuesta r = post("/api/v1/orders", token, """
                 {"observations":"%s","items":[{"productId":"%s","quantity":1}]}""".formatted(text, productoNuevo()));
         assertEquals(201, r.status(), r.body());
+        String id = json(r.body(), "$.id");
         assertEquals(text, root().queryForObject(
-                "SELECT observations FROM orders WHERE id = UUID_TO_BIN(?)", String.class, json(r.body(), "$.id")));
+                "SELECT observations FROM orders WHERE id = UUID_TO_BIN(?)", String.class, id));
     }
 
     @Test

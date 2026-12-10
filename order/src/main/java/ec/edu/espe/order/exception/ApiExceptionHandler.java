@@ -1,6 +1,8 @@
 package ec.edu.espe.order.exception;
 
+import jakarta.persistence.OptimisticLockException;
 import jakarta.servlet.http.HttpServletRequest;
+import org.hibernate.StaleStateException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.dao.DataAccessException;
@@ -40,8 +42,10 @@ public class ApiExceptionHandler {
         return response(HttpStatus.BAD_REQUEST, "JSON, tipo de dato o UUID inválido", request, Map.of());
     }
 
-    @ExceptionHandler(OptimisticLockingFailureException.class)
-    public ResponseEntity<ApiError> concurrency(OptimisticLockingFailureException exception,
+    /** Las consultas nativas de EntityManager no pasan por la traducción de Spring: se mapean las tres. */
+    @ExceptionHandler({OptimisticLockingFailureException.class, OptimisticLockException.class,
+            StaleStateException.class})
+    public ResponseEntity<ApiError> concurrency(Exception exception,
                                                 HttpServletRequest request) {
         return response(HttpStatus.CONFLICT, "La orden fue modificada por otra operación", request, Map.of());
     }
