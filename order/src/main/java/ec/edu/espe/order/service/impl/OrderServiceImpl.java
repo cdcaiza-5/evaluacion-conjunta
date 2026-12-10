@@ -12,6 +12,7 @@ import ec.edu.espe.order.entity.OrderStatus;
 import ec.edu.espe.order.exception.BussinessException;
 import ec.edu.espe.order.integrity.OrderIntegrity;
 import ec.edu.espe.order.repository.OrderRepository;
+import ec.edu.espe.order.logging.CorrelationId;
 import ec.edu.espe.order.security.Actor;
 import ec.edu.espe.order.service.OrderService;
 import org.springframework.data.domain.Page;
@@ -268,14 +269,15 @@ public class OrderServiceImpl implements OrderService {
 
     private void setAuditActor(Actor actor) {
         if (entityManager == null) return;
-        entityManager.createNativeQuery("SET @app_user_id = ?1")
+        entityManager.createNativeQuery("SET @app_user_id = ?1, @app_request_id = ?2")
                 .setParameter(1, actor.userId().toString())
+                .setParameter(2, CorrelationId.current())
                 .executeUpdate();
     }
 
     private void clearAuditActor() {
         if (entityManager == null) return;
-        entityManager.createNativeQuery("SET @app_user_id = NULL").executeUpdate();
+        entityManager.createNativeQuery("SET @app_user_id = NULL, @app_request_id = NULL").executeUpdate();
     }
 
     private record ItemCheck(UUID productId, String sku) {

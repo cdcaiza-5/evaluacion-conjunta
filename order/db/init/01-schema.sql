@@ -73,10 +73,12 @@ CREATE TABLE order_audit (
     detail      VARCHAR(255)    NULL,
     db_account  VARCHAR(288)    NOT NULL,
     app_user_id BINARY(16)      NULL COMMENT 'UUID del usuario autenticado en users_db',
+    request_id  VARCHAR(64)     NULL COMMENT 'X-Request-Id de la petición HTTP',
     changed_at  DATETIME(6)     NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
     CONSTRAINT pk_order_audit PRIMARY KEY (id),
     INDEX idx_order_audit_order_id (order_id),
-    INDEX idx_order_audit_app_user_id (app_user_id)
+    INDEX idx_order_audit_app_user_id (app_user_id),
+    INDEX idx_order_audit_request_id (request_id)
 ) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COLLATE = utf8mb4_0900_ai_ci;
 
 -- Bandeja de salida de confirmaciones firmadas. La crea orders-service en la
@@ -237,9 +239,9 @@ CREATE TRIGGER trg_orders_after_insert
 AFTER INSERT ON orders
 FOR EACH ROW
 BEGIN
-    INSERT INTO order_audit (order_id, operation, detail, db_account, app_user_id)
+    INSERT INTO order_audit (order_id, operation, detail, db_account, app_user_id, request_id)
     VALUES (NEW.id, 'INSERT', CONCAT('status=', NEW.status), USER(),
-            UNHEX(REPLACE(NULLIF(@app_user_id, ''), '-', '')));
+            UNHEX(REPLACE(NULLIF(@app_user_id, ''), '-', '')), NULLIF(@app_request_id, ''));
 END //
 
 CREATE TRIGGER trg_orders_after_update
@@ -248,11 +250,11 @@ FOR EACH ROW
 BEGIN
     IF NOT (NEW.status <=> OLD.status) OR NOT (NEW.deleted_at <=> OLD.deleted_at)
        OR NOT (NEW.observations <=> OLD.observations) THEN
-        INSERT INTO order_audit (order_id, operation, detail, db_account, app_user_id)
+        INSERT INTO order_audit (order_id, operation, detail, db_account, app_user_id, request_id)
         VALUES (NEW.id, 'UPDATE',
                 CONCAT('status=', OLD.status, '->', NEW.status,
                        IF(NEW.deleted_at IS NOT NULL AND OLD.deleted_at IS NULL, ' (eliminado)', '')),
-                USER(), UNHEX(REPLACE(NULLIF(@app_user_id, ''), '-', '')));
+                USER(), UNHEX(REPLACE(NULLIF(@app_user_id, ''), '-', '')), NULLIF(@app_request_id, ''));
     END IF;
 END //
 
