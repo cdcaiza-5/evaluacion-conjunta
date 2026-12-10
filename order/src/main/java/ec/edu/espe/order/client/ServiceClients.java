@@ -1,6 +1,7 @@
 package ec.edu.espe.order.client;
 
 import ec.edu.espe.order.exception.BussinessException;
+import ec.edu.espe.order.logging.CorrelationId;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.client.JdkClientHttpRequestFactory;
 import org.springframework.http.client.SimpleClientHttpRequestFactory;
@@ -22,6 +23,7 @@ final class ServiceClients {
         return RestClient.builder()
                 .baseUrl(normalizeBaseUrl(baseUrl))
                 .requestFactory(factory)
+                .requestInterceptor(CorrelationId.propagate())
                 .build();
     }
 
@@ -35,6 +37,7 @@ final class ServiceClients {
         return RestClient.builder()
                 .baseUrl(normalizeBaseUrl(baseUrl))
                 .requestFactory(factory)
+                .requestInterceptor(CorrelationId.propagate())
                 .build();
     }
 
@@ -57,6 +60,12 @@ final class ServiceClients {
                     "No posee permisos para consultar " + service);
         }
         return unavailable(service);
+    }
+
+    /** El texto tal cual si no está vacío y cabe en {@code max} caracteres; si no, null. */
+    static String requireText(String value, int max) {
+        if (value == null || value.isBlank()) return null;
+        return value.codePointCount(0, value.length()) <= max ? value : null;
     }
 
     static BussinessException unavailable(String service) {

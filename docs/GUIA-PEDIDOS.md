@@ -62,7 +62,7 @@ El esquema está en [`order/db/init/01-schema.sql`](../order/db/init/01-schema.s
 
 Tablas de soporte:
 
-- `order_audit` registra cada alta y cada cambio de estado con la cuenta MySQL (`USER()`) y el UUID del usuario de la aplicación (`app_user_id`). Solo escriben en ella los triggers.
+- `order_audit` registra cada alta y cada cambio de estado con la cuenta MySQL (`USER()`) el UUID del usuario de la aplicación (`app_user_id`) y el `X-Request-Id` de la petición (`request_id`). Solo escriben en ella los triggers.
 - `order_email_confirmations` guarda el payload, la firma Ed25519 y el estado del correo de confirmación.
 - `order_integrity_key` guarda la clave HMAC. Ninguna cuenta de aplicación ni de consulta puede leerla.
 
@@ -119,15 +119,14 @@ Solo `orders-service` conoce la clave (`ORDER_INTEGRITY_KEY`), y solo sella un p
    node scripts/setup-local-tls.mjs
    ~~~
 
-2. Levanta el sistema y siembra usuarios, roles y menús. El seed también crea el módulo **Ventas**:
+2. Levanta el sistema y carga los datos de demostración (usuarios, roles, menús con el módulo **Ventas**, productos y pedidos):
 
    ~~~bash
    docker compose up --build -d --wait
-   docker compose exec -T users node dist/database/bootstrap-client-role.js
-   docker compose exec -T users node dist/database/seed.js
+   node scripts/seed.mjs
    ~~~
 
-   Para tener productos de prueba, define `PRODUCT_ENABLE_SEED=true` en `.env` antes de levantar el sistema.
+   `scripts/seed.mjs` funciona desde una base vacía y se puede repetir: crea 5 pedidos coherentes por la API (2 `PENDING`, 1 `CONFIRMED`, 1 `COMPLETED` y 1 `CANCELLED`) para `mgomez` y `lcastro`, y no los duplica. Los pedidos no se insertan por SQL porque `order_db` rechaza filas sin sello de integridad.
 
 3. Si `order_db` ya existía con el esquema anterior, los scripts de `order/db/init` no se ejecutan. Elimina **solo** el volumen de pedidos:
 
@@ -166,11 +165,11 @@ FROM orders o JOIN order_items i ON i.order_id = o.id
 GROUP BY o.id, o.total;
 ~~~
 
-Revisa la auditoría, con la cuenta MySQL que creó o modificó cada pedido:
+Revisa la auditoría, con la cuenta MySQL que creó o modificó cada pedido. `request_id` es el mismo valor que la cabecera `X-Request-Id` de la respuesta y el campo `requestId` de los logs de orders-service:
 
 ~~~sql
 SELECT BIN_TO_UUID(order_id) AS pedido, operation, detail, db_account,
-       BIN_TO_UUID(app_user_id) AS usuario_app, changed_at
+       BIN_TO_UUID(app_user_id) AS usuario_app, request_id, changed_at
 FROM order_audit ORDER BY id DESC;
 ~~~
 
@@ -271,4 +270,5 @@ FROM information_schema.TRIGGERS WHERE TRIGGER_SCHEMA = 'order_db';
 - Quien controla `root` de MySQL, o el sistema operativo del contenedor, puede leer la clave o eliminar los triggers. Ningún control dentro de la base resiste a su propio administrador. Contra eso valen la segregación de funciones, la rotación de la clave y el monitoreo. La verificación multibase sigue detectando las filas alteradas, porque compara el sello con la clave de `orders-service`.
 - La validación con `users_db` y `product_db` ocurre al crear el pedido. La base de pedidos no puede impedir que esos datos cambien después: un producto eliminado más tarde aparece en la verificación multibase como «no existe».
 - El servicio comprueba que haya stock suficiente, pero no reserva ni descuenta unidades en `product_db`.
+- Cada usuario puede tener como máximo 5 pedidos `PENDING` a la vez. El sexto responde `429 Too Many Requests` y no se guarda. Se libera cupo al cancelar o confirmar un pedido. La comprobación se hace dentro de la transacción con un bloqueo de MySQL por usuario (`GET_LOCK`), así que dos peticiones simultáneas no pueden pasar ambas.
 - Los scripts de `order/db/init` solo se ejecutan con un volumen nuevo. En una base externa (por ejemplo, Render), ejecútalos manualmente como administrador con las mismas variables de entorno.

@@ -12,6 +12,7 @@ import ec.edu.espe.order.entity.OrderStatus;
 import ec.edu.espe.order.exception.BussinessException;
 import ec.edu.espe.order.integrity.OrderIntegrity;
 import ec.edu.espe.order.repository.OrderRepository;
+import ec.edu.espe.order.logging.CorrelationId;
 import ec.edu.espe.order.security.Actor;
 import ec.edu.espe.order.service.OrderService;
 import org.springframework.data.domain.Page;
@@ -46,6 +47,7 @@ public class OrderServiceImpl implements OrderService {
     private static final Logger log = LoggerFactory.getLogger(OrderServiceImpl.class);
     private static final BigDecimal MAX_AMOUNT = new BigDecimal("9999999999.99");
     private static final int INTEGRITY_SCAN_LIMIT = 200;
+    /** DOS-04: pedidos PENDING que un usuario puede tener a la vez. */
     private static final long MAX_PENDING_ORDERS = 5;
     private static final int PENDING_QUOTA_LOCK_TIMEOUT_SECONDS = 10;
     private static final Sort NEWEST_FIRST = Sort.by(Sort.Direction.DESC, "createdAt");
@@ -282,14 +284,15 @@ public class OrderServiceImpl implements OrderService {
 
     private void setAuditActor(Actor actor) {
         if (entityManager == null) return;
-        entityManager.createNativeQuery("SET @app_user_id = ?1")
+        entityManager.createNativeQuery("SET @app_user_id = ?1, @app_request_id = ?2")
                 .setParameter(1, actor.userId().toString())
+                .setParameter(2, CorrelationId.current())
                 .executeUpdate();
     }
 
     private void clearAuditActor() {
         if (entityManager == null) return;
-        entityManager.createNativeQuery("SET @app_user_id = NULL").executeUpdate();
+        entityManager.createNativeQuery("SET @app_user_id = NULL, @app_request_id = NULL").executeUpdate();
     }
 
     /**
