@@ -15,7 +15,7 @@ concurrency:
 
 jobs:
   tests:
-    name: Maven and Vitest verification
+    name: Orders mvn verify
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -42,7 +42,7 @@ jobs:
         run: npx vitest run
 
   gitleaks:
-    name: Secret scanning
+    name: Secret scan
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
