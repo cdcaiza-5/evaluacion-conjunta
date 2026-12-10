@@ -3,8 +3,8 @@
 Clonar el repositorio
 
 ```
-git clone https://github.com/agcudco/secure-shop.git
-cd secure-shop/ms-users-nestjs
+git clone https://github.com/cdcaiza-5/evaluacion-conjunta.git
+cd evaluacion-conjunta/ms-users-nestjs
 ```
 
 Levantar la base de datos
