@@ -14,6 +14,4 @@ paths = [
   '''(^|/)tests?/''',
   '''\.spec\.ts$''',
   '''\.e2e-spec\.ts$''',
-  '''(^|/)node_modules/''',
-  '''(^|/)credentials/''',
 ]
