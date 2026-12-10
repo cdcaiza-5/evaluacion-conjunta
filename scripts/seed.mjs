@@ -10,7 +10,8 @@
 //    los INSERT directos, así que no hay otra forma válida de sembrarlos.
 //
 // Se puede ejecutar varias veces: si los clientes ya tienen pedidos, el paso 3
-// no crea más. Variables opcionales: GATEWAY_URL, SEED_PASSWORD,
+// no crea más. Al final comprueba con /api/v1/orders/integrity que ningún
+// pedido tenga hallazgos. Variables opcionales: GATEWAY_URL, SEED_PASSWORD,
 // DEMO_ACCESS_CODE (si EMAIL_MFA_ENABLED=true) y COMPOSE_ENV_FILE.
 
 import { execFileSync } from 'node:child_process';
@@ -82,6 +83,16 @@ const createOrder = (actor, items, extra = {}) =>
 const setStatus = (actor, order, status) =>
   call('PATCH', `/api/v1/orders/${order.id}/status`, { token: actor.token, body: { status } }, 200);
 
+// La verificación multibase (orders ↔ users ↔ products) no debe encontrar
+// pedidos con sello roto, usuarios o productos inexistentes.
+async function verifyIntegrity(admin) {
+  const report = await call('GET', '/api/v1/orders/integrity', { token: admin.token }, 200);
+  if (report.ordersWithProblems !== 0) {
+    throw new Error(`La verificación de integridad encontró ${report.ordersWithProblems} pedido(s) con problemas`);
+  }
+  console.log(`Integridad confirmada: ${report.ordersChecked} pedido(s) revisados sin hallazgos.`);
+}
+
 async function seedOrders() {
   const admin = await login('jperez');      // ADMIN
   const operator = await login('amendoza'); // OPERADOR
@@ -92,6 +103,7 @@ async function seedOrders() {
   const existing = mine?.page?.totalElements ?? mine?.totalElements ?? mine?.content?.length ?? 0;
   if (existing > 0) {
     console.log('Los clientes del seed ya tienen pedidos; no se crean más.');
+    await verifyIntegrity(admin);
     return;
   }
 
@@ -116,6 +128,7 @@ async function seedOrders() {
   await setStatus(admin, forLuis, 'CONFIRMED');
 
   console.log('Pedidos creados: 5 (2 PENDING, 1 CONFIRMED, 1 COMPLETED, 1 CANCELLED).');
+  await verifyIntegrity(admin);
 }
 
 console.log('1/3 Usuarios, roles y menús');
