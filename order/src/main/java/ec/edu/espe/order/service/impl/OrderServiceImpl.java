@@ -23,7 +23,11 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.transaction.support.TransactionTemplate;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
@@ -40,10 +44,12 @@ import java.util.*;
 @Service
 public class OrderServiceImpl implements OrderService {
 
+    private static final Logger log = LoggerFactory.getLogger(OrderServiceImpl.class);
     private static final BigDecimal MAX_AMOUNT = new BigDecimal("9999999999.99");
     private static final int INTEGRITY_SCAN_LIMIT = 200;
     /** DOS-04: pedidos PENDING que un usuario puede tener a la vez. */
-    static final int MAX_PENDING_PER_USER = 5;
+    private static final long MAX_PENDING_ORDERS = 5;
+    private static final int PENDING_QUOTA_LOCK_TIMEOUT_SECONDS = 10;
     private static final Sort NEWEST_FIRST = Sort.by(Sort.Direction.DESC, "createdAt");
 
     private final OrderRepository repository;
@@ -79,8 +85,6 @@ public class OrderServiceImpl implements OrderService {
 
         // Consulta multibase 1: el usuario debe existir y estar activo en users_db.
         UUID userId = resolveCustomer(actor, request.getUserId());
-        // Se comprueba antes de consultar productos y otra vez al guardar.
-        requirePendingQuota(userId);
 
         Order order = new Order();
         order.setId(UUID.randomUUID());
@@ -120,7 +124,13 @@ public class OrderServiceImpl implements OrderService {
         Order saved = writeTransaction.execute(status -> {
             setAuditActor(actor);
             try {
-                requirePendingQuota(userId);
+                acquirePendingQuotaLock(userId);
+                long pendingOrders = repository.countByUserIdAndStatusAndDeletedAtIsNull(
+                        userId, OrderStatus.PENDING);
+                if (pendingOrders >= MAX_PENDING_ORDERS) {
+                    throw new BussinessException(HttpStatus.TOO_MANY_REQUESTS,
+                            "Demasiados pedidos pendientes");
+                }
                 Order persisted = repository.saveAndFlush(order);
                 if (confirmations != null) confirmations.createPending(persisted);
                 return persisted;
@@ -272,14 +282,6 @@ public class OrderServiceImpl implements OrderService {
     // Funciones auxiliares
     // ------------------------------------------------------------------
 
-    private void requirePendingQuota(UUID userId) {
-        if (repository.countByUserIdAndStatusAndDeletedAtIsNull(userId, OrderStatus.PENDING) >= MAX_PENDING_PER_USER) {
-            throw new BussinessException(HttpStatus.TOO_MANY_REQUESTS,
-                    "El usuario ya tiene " + MAX_PENDING_PER_USER
-                            + " pedidos pendientes; cancele o espere a que se procese alguno");
-        }
-    }
-
     private void setAuditActor(Actor actor) {
         if (entityManager == null) return;
         entityManager.createNativeQuery("SET @app_user_id = ?1, @app_request_id = ?2")
@@ -291,6 +293,54 @@ public class OrderServiceImpl implements OrderService {
     private void clearAuditActor() {
         if (entityManager == null) return;
         entityManager.createNativeQuery("SET @app_user_id = NULL, @app_request_id = NULL").executeUpdate();
+    }
+
+    /**
+     * Serializa creaciones por usuario en MySQL. La advisory lock se libera
+     * después del commit/rollback para que el siguiente conteo observe el
+     * pedido recién confirmado. No requiere cambios al esquema de order_db.
+     */
+    private void acquirePendingQuotaLock(UUID userId) {
+        // En pruebas unitarias construidas sin Spring no se inyecta EntityManager.
+        if (entityManager == null) return;
+
+        String lockName = "order-pending:" + userId;
+        Object result = entityManager.createNativeQuery("SELECT GET_LOCK(?1, ?2)")
+                .setParameter(1, lockName)
+                .setParameter(2, PENDING_QUOTA_LOCK_TIMEOUT_SECONDS)
+                .getSingleResult();
+        if (!(result instanceof Number acquired) || acquired.intValue() != 1) {
+            throw new BussinessException(HttpStatus.SERVICE_UNAVAILABLE,
+                    "No se pudo reservar la cuota de pedidos; inténtelo nuevamente");
+        }
+
+        if (!TransactionSynchronizationManager.isSynchronizationActive()) {
+            releasePendingQuotaLock(lockName);
+            throw new BussinessException(HttpStatus.SERVICE_UNAVAILABLE,
+                    "No se pudo asegurar la cuota de pedidos");
+        }
+
+        TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+            @Override
+            public void afterCompletion(int status) {
+                releasePendingQuotaLock(lockName);
+            }
+        });
+    }
+
+    private void releasePendingQuotaLock(String lockName) {
+        try {
+            Object result = entityManager.createNativeQuery("SELECT RELEASE_LOCK(?1)")
+                    .setParameter(1, lockName)
+                    .getSingleResult();
+            if (!(result instanceof Number released) || released.intValue() != 1) {
+                log.warn("No se confirmó la liberación de la cuota para {}", lockName);
+            }
+        } catch (RuntimeException exception) {
+            // Si la conexión se perdió, MySQL libera su advisory lock al cerrar
+            // la sesión; el fallo no debe ocultar el resultado de la transacción.
+            log.error("No se pudo liberar la advisory lock de cuota para {}", lockName, exception);
+        }
     }
 
     private record ItemCheck(UUID productId, String sku) {
