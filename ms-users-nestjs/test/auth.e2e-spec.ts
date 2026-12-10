@@ -6,6 +6,7 @@ import { Reflector } from '@nestjs/core';
 import { INestApplication } from '@nestjs/common';
 import { AuthController } from '../src/auth/auth.controller.js';
 import { AuthService } from '../src/auth/auth.service.js';
+import { EmailVerificationService } from '../src/auth/email-verification.service.js';
 import { JwtAuthGuard } from '../src/auth/guards/jwt-auth/jwt-auth.guard.js';
 import { RolesGuard } from '../src/auth/guards/roles/roles.guard.js';
 import { User } from '../src/users/entities/user.entity.js';
@@ -59,6 +60,7 @@ describe('AuthController authentication (e2e)', () => {
           }),
         },
         { provide: AuthService, useValue: {} },
+        { provide: EmailVerificationService, useValue: {} },
         { provide: UsersService, useValue: usersService },
         JwtAuthGuard,
         RolesGuard,
@@ -78,7 +80,7 @@ describe('AuthController authentication (e2e)', () => {
   });
 
   afterAll(async () => {
-    await app.close();
+    await app?.close();
   });
 
   it('returns 401 when no token is supplied', async () => {
